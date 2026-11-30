@@ -61,7 +61,6 @@
     width: 22px; height: 22px;
     transform: translate(-50%, -50%) scale(0);
     animation: miniAbre .8s cubic-bezier(.3,1.6,.5,1) forwards;
-    filter: drop-shadow(0 0 3px rgba(255,255,255,.7));
     pointer-events: none;
   }
   @keyframes miniAbre { to { transform: translate(-50%, -50%) scale(var(--s, 1)); } }
@@ -93,7 +92,8 @@
   }
   @keyframes abrir { to { transform: scale(1); } }
 
-  .flores-glow { filter: drop-shadow(0 0 3px rgba(255,255,255,.55)); }
+  .lote { opacity: 0; transform-box: fill-box; transform-origin: center bottom; animation: brotar 1.2s ease-out forwards; }
+  @keyframes brotar { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 
   /* Papel y tarjeta aparecen suave */
   .entra { opacity: 0; animation: fade 1.2s ease forwards; }
@@ -106,8 +106,9 @@
   }
   @keyframes columpio { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 
-  .balanceo {
-    transform-origin: 230px 560px;
+  #ramo {
+    will-change: transform;
+    transform-origin: 50% 88%;
     animation: balanceo 6s ease-in-out infinite 4s;
   }
   @keyframes balanceo { 0%,100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
@@ -119,7 +120,7 @@
   <h1 class="mensaje">Te amo, mi niña bonita</h1>
 </div>
 
-<svg id="ramo" viewBox="0 0 460 640" xmlns="http://www.w3.org/2000/svg">
+<svg id="ramo" class="balanceo" viewBox="0 0 460 640" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="papel" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
@@ -131,7 +132,7 @@
     </linearGradient>
   </defs>
 
-  <g class="balanceo">
+  <g>
     <!-- Papel de atrás -->
     <g class="entra" style="animation-delay:.2s">
       <path d="M230 470 L40 250 Q60 180 120 150 Z" fill="url(#papelAtras)"/>
@@ -165,7 +166,7 @@
   <g class="tarjeta" style="opacity:0">
     <line x1="268" y1="478" x2="300" y2="500" stroke="#fff" stroke-width="1.5"/>
     <rect x="270" y="500" width="120" height="70" rx="6" fill="#fff8fb" stroke="#f3cfe0" stroke-width="2"/>
-    <text x="330" y="544" text-anchor="middle" font-family="'Parisienne', cursive" font-size="26" fill="#c2577f">Para Karen</text>
+    <text x="330" y="544" text-anchor="middle" font-family="'Parisienne', cursive" font-size="24" fill="#c2577f">Para Karen</text>
     <text x="378" y="562" text-anchor="middle" font-size="12">🤍</text>
   </g>
 </svg>
@@ -190,7 +191,15 @@
     }
   }
 
-  function linea(d, ancho, delay) {
+  // Rendimiento: todas las florecitas de un "lote" se dibujan en UNA sola figura,
+  // así el teléfono anima ~12 grupos en vez de miles de circulitos.
+  const esMovil = window.innerWidth < 700;
+  const LOTES = 12;
+  const lotes = Array.from({ length: LOTES }, () => ({ ramitas: '', petalos: '', crema: '', centros: '' }));
+  const f = n => n.toFixed(1);
+  const circ = (x, y, r) => `M${f(x - r)} ${f(y)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0`;
+
+  function tallo(d, ancho, delay) {
     const p = document.createElementNS(NS, 'path');
     p.setAttribute('d', d);
     p.setAttribute('pathLength', '1');
@@ -200,54 +209,49 @@
     tallos.appendChild(p);
   }
 
-  function florecita(x, y, delay) {
-    const g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', 'flor');
-    g.style.animationDelay = delay + 's';
+  function florecita(lote, x, y) {
     const r = rnd(1.8, 3.4);
-    // pétalos: varios circulitos pegados = pompón de gypsophila
-    const n = 5 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + rnd(0, .5);
-      const c = document.createElementNS(NS, 'circle');
-      c.setAttribute('cx', x + Math.cos(a) * r * .6);
-      c.setAttribute('cy', y + Math.sin(a) * r * .6);
-      c.setAttribute('r', r * rnd(.55, .75));
-      c.setAttribute('fill', Math.random() < .25 ? '#f4f1e6' : '#ffffff');
-      g.appendChild(c);
+    const destino = Math.random() < .25 ? 'crema' : 'petalos';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rnd(0, .5);
+      lote[destino] += circ(x + Math.cos(a) * r * .6, y + Math.sin(a) * r * .6, r * rnd(.55, .75));
     }
-    const centro = document.createElementNS(NS, 'circle');
-    centro.setAttribute('cx', x); centro.setAttribute('cy', y);
-    centro.setAttribute('r', r * .35);
-    centro.setAttribute('fill', '#e9e6d4');
-    g.appendChild(centro);
-    flores.appendChild(g);
+    lote.centros += circ(x, y, r * .35);
   }
 
-  const RAMAS = 280;
+  const RAMAS = esMovil ? 200 : 280;
   const puntos = Array.from({ length: RAMAS }, puntoEnDomo)
-    .sort((a, b) => a.y - b.y); // de atrás hacia adelante
+    .sort((a, b) => a.y - b.y);
 
-  puntos.forEach((p, i) => {
+  puntos.forEach(p => {
     const delay = rnd(0, 1.2);
-    // Tallo principal curvo
     const cx = (base.x + p.x) / 2 + rnd(-25, 25);
     const cy = (base.y + p.y) / 2 + rnd(-20, 10);
-    linea(`M${base.x + rnd(-12, 12)} ${base.y} Q${cx} ${cy} ${p.x} ${p.y}`, rnd(.8, 1.4), delay);
+    tallo(`M${f(base.x + rnd(-12, 12))} ${base.y}Q${f(cx)} ${f(cy)} ${f(p.x)} ${f(p.y)}`, rnd(.8, 1.4).toFixed(2), delay.toFixed(2));
 
-    // Ramitas con racimos de florecitas
+    const lote = lotes[Math.min(LOTES - 1, Math.floor(delay / 1.2 * LOTES))];
     const ramitas = 3 + Math.floor(Math.random() * 4);
     for (let j = 0; j < ramitas; j++) {
       const ang = rnd(-Math.PI, 0) + rnd(-.4, .4);
       const largo = rnd(8, 22);
       const ex = p.x + Math.cos(ang) * largo;
       const ey = p.y + Math.sin(ang) * largo;
-      const d2 = delay + 1.4 + rnd(0, .3);
-      linea(`M${p.x} ${p.y} L${ex} ${ey}`, .6, d2);
-      florecita(ex, ey, d2 + .4 + rnd(0, 1.2));
-      // a veces una florecita extra cerquita
-      if (Math.random() < .85) florecita(ex + rnd(-6, 6), ey + rnd(-6, 4), d2 + .6 + rnd(0, 1.2));
+      lote.ramitas += `M${f(p.x)} ${f(p.y)}L${f(ex)} ${f(ey)}`;
+      florecita(lote, ex, ey);
+      if (Math.random() < .85) florecita(lote, ex + rnd(-6, 6), ey + rnd(-6, 4));
     }
+  });
+
+  lotes.forEach((l, i) => {
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'lote');
+    g.style.animationDelay = (1.5 + i * 0.25) + 's';
+    g.innerHTML =
+      `<path d="${l.ramitas}" stroke="#7d9a62" stroke-width=".6" fill="none" stroke-linecap="round"/>` +
+      `<path d="${l.petalos}" fill="#ffffff"/>` +
+      `<path d="${l.crema}" fill="#f4f1e6"/>` +
+      `<path d="${l.centros}" fill="#e9e6d4"/>`;
+    flores.appendChild(g);
   });
 
   // Florecitas alrededor del texto
